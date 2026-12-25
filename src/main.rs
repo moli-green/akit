@@ -72,7 +72,7 @@ fn schema_for(cmd: Option<&str>) -> Result<String, AkitError> {
 
     let list: Vec<&str> = entries.iter().map(|(_, v)| *v).collect();
     Ok(format!(
-        "{{\"ok\":true,\"name\":\"akit\",\"version\":\"0.3.0\",\"exit_codes\":{{\"0\":\"OK\",\"1\":\"ERROR\",\"2\":\"INVALID_ARGS\",\"3\":\"NOT_FOUND\",\"4\":\"CONFLICT\",\"5\":\"BOUNDARY_VIOLATION\",\"124\":\"TIMEOUT\"}},\"global_flags\":[\"--root <dir>\",\"--schema\"],\"commands\":[{}]}}",
+        "{{\"ok\":true,\"name\":\"akit\",\"version\":\"0.3.1\",\"exit_codes\":{{\"0\":\"OK\",\"1\":\"ERROR\",\"2\":\"INVALID_ARGS\",\"3\":\"NOT_FOUND\",\"4\":\"CONFLICT\",\"5\":\"BOUNDARY_VIOLATION\",\"124\":\"TIMEOUT\"}},\"global_flags\":[\"--root <dir>\",\"--schema\"],\"commands\":[{}]}}",
         list.join(",")
     ))
 }

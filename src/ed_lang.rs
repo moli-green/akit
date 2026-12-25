@@ -162,6 +162,18 @@ fn push_item_span(
     end_line: usize,
     src: &str,
 ) {
+    // Extend start_byte left to include leading indentation on the same line,
+    // so `ed show` line hashes always match `akit read` line hashes 1:1.
+    let bytes = src.as_bytes();
+    let mut adj_start = start_byte;
+    let mut scan = start_byte;
+    while scan > 0 && (bytes[scan - 1] == b' ' || bytes[scan - 1] == b'\t') {
+        scan -= 1;
+    }
+    if scan == 0 || bytes[scan - 1] == b'\n' {
+        adj_start = scan;
+    }
+    let start_byte = adj_start;
     let text = &src[start_byte..end_byte];
     items.push(ItemSpan {
         idx: items.len(),

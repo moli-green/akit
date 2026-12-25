@@ -47,7 +47,7 @@ pub fn run(args: &[String], sandbox: &SandboxRoot) -> Result<String, AkitError> 
         .collect();
 
     Ok(format!(
-        "{{\"ok\":true,\"cmd\":\"env\",\"version\":\"0.3.0\",\"os\":\"{}\",\"arch\":\"{}\",\"root\":\"{}\",\"cwd\":\"{}\",\"tools\":{{{}}}}}",
+        "{{\"ok\":true,\"cmd\":\"env\",\"version\":\"0.3.1\",\"os\":\"{}\",\"arch\":\"{}\",\"root\":\"{}\",\"cwd\":\"{}\",\"tools\":{{{}}}}}",
         env::consts::OS,
         env::consts::ARCH,
         json_escape(&sandbox.root.to_string_lossy()),

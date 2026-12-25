@@ -394,3 +394,35 @@ fn test_ed_sexpr_tane_scheme_clojure() {
 
     let _ = fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn test_ed_rust_indent_hash_and_amp_raw() {
+    let dir = make_temp_dir("rust_regressions");
+    let src = "struct S;\n\nimpl S {\n    fn foo(&self) -> usize {\n        let raw = vec![1u8, 2, 3];\n        let s = &raw[0..2];\n        s.len()\n    }\n}\n";
+    let (rc, _) = run_akit(&dir, &["write", "lib.rs", "--stdin"], Some(src));
+    assert_eq!(rc, 0);
+
+    // 1. &raw[0..2] must pass tree-sitter-rust check
+    let (rc_chk, chk_out) = run_akit(&dir, &["ed", "lib.rs", "check"], None);
+    assert_eq!(rc_chk, 0, "&raw failed syntax check: {}", chk_out);
+
+    // 2. Method first-line hash from `akit read` must match `akit ed show S::foo`
+    let (rc_r, read_out) = run_akit(&dir, &["read", "lib.rs:4-4"], None);
+    assert_eq!(rc_r, 0);
+    let (rc_s, show_out) = run_akit(&dir, &["ed", "lib.rs", "show", "S::foo"], None);
+    assert_eq!(rc_s, 0);
+
+    // Extract "4:HH |     fn foo..." from read_out and confirm identical string is in show_out
+    let marker = "4:";
+    let pos = read_out.find(marker).unwrap();
+    let hash = &read_out[pos + 2..pos + 4];
+    let expected_prefix = format!("\"4:{} |     fn foo", hash);
+    assert!(
+        show_out.contains(&expected_prefix),
+        "read hash 4:{} not found in ed show: {}",
+        hash,
+        show_out
+    );
+
+    let _ = fs::remove_dir_all(&dir);
+}
