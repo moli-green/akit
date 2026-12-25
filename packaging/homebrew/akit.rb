@@ -1,21 +1,21 @@
 class Akit < Formula
   desc "AI-native, JSON-only, sandbox-enforced coreutils toolkit"
-  homepage "https://github.com/<OWNER>/akit"
+  homepage "https://github.com/moli-green/akit"
   version "0.3.0"
   license "MIT"
 
   on_macos do
     if Hardware::CPU.arm?
-      url "https://github.com/<OWNER>/akit/releases/download/v#{version}/akit-v#{version}-aarch64-apple-darwin.tar.gz"
+      url "https://github.com/moli-green/akit/releases/download/v#{version}/akit-v#{version}-aarch64-apple-darwin.tar.gz"
       sha256 "<SHA256_ARM64_MACOS>"
     else
-      url "https://github.com/<OWNER>/akit/releases/download/v#{version}/akit-v#{version}-x86_64-apple-darwin.tar.gz"
+      url "https://github.com/moli-green/akit/releases/download/v#{version}/akit-v#{version}-x86_64-apple-darwin.tar.gz"
       sha256 "<SHA256_X86_64_MACOS>"
     end
   end
 
   on_linux do
-    url "https://github.com/<OWNER>/akit/releases/download/v#{version}/akit-v#{version}-x86_64-unknown-linux-gnu.tar.gz"
+    url "https://github.com/moli-green/akit/releases/download/v#{version}/akit-v#{version}-x86_64-unknown-linux-gnu.tar.gz"
     sha256 "<SHA256_X86_64_LINUX>"
   end
 
