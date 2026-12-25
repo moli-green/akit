@@ -19,12 +19,9 @@ fn run_akit(root: &Path, args: &[&str], stdin_data: Option<&str>) -> (i32, Strin
     }
     let mut child = cmd.spawn().expect("failed to spawn akit");
     if let Some(data) = stdin_data {
-        child
-            .stdin
-            .as_mut()
-            .unwrap()
-            .write_all(data.as_bytes())
-            .unwrap();
+        if let Some(mut stdin) = child.stdin.take() {
+            let _ = stdin.write_all(data.as_bytes());
+        }
     }
     let out = child.wait_with_output().expect("failed to wait on akit");
     let code = out.status.code().unwrap_or(-1);
