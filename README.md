@@ -51,11 +51,18 @@ Reproducible benchmark on the `akit` Rust codebase itself (~2,500 LOC) via `pyth
 
 ## Installation
 
+### Homebrew (macOS & Linux)
 ```bash
-# Install locally from source into ~/.cargo/bin/akit
-cargo install --path .
+brew install moli-green/tap/akit
+```
 
-# Verify installation
+### From Source (Cargo)
+```bash
+cargo install --git https://github.com/moli-green/akit
+```
+
+### Verify Installation
+```bash
 akit env --which cargo git
 akit schema
 ```
