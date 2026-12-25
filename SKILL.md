@@ -41,7 +41,7 @@ akit write path/to/file --stdin --expected-hash <12-hex> [--dry-run] <<'EOF'
 ...
 EOF
 
-# Multi-language AST editor (Rust, Python, TS/TSX, JS/JSX, Go) + universal plain-text mode
+# Multi-language AST editor (Rust, Python, TS/TSX, JS/JSX, Go, S-expr/Lisp/Tane) + universal plain-text mode
 akit ed src/main.rs outline                        # Lists imports, structs/classes, fns, methods with @4-hex
 akit ed src/main.rs show main                      # Compact "LINE:HH | text" with decorators/attributes attached
 akit ed src/main.rs find "needle"                  # Item-scoped search with LINE:HH

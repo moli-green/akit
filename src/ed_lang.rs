@@ -12,6 +12,7 @@ pub enum Lang {
     Tsx,
     JavaScript,
     Go,
+    SExpr,
     Plain,
 }
 
@@ -29,6 +30,8 @@ impl Lang {
             "tsx" => Lang::Tsx,
             "js" | "mjs" | "cjs" | "jsx" => Lang::JavaScript,
             "go" => Lang::Go,
+            "tane" | "scm" | "ss" | "rkt" | "lisp" | "lsp" | "cl" | "el" | "clj" | "cljs"
+            | "cljc" | "edn" => Lang::SExpr,
             _ => Lang::Plain,
         }
     }
@@ -41,6 +44,7 @@ impl Lang {
             Lang::Tsx => "tsx",
             Lang::JavaScript => "javascript",
             Lang::Go => "go",
+            Lang::SExpr => "sexpr",
             Lang::Plain => "plain",
         }
     }
@@ -69,7 +73,7 @@ fn new_parser(lang: Lang) -> Option<Parser> {
         Lang::Tsx => parser.set_language(&tree_sitter_typescript::LANGUAGE_TSX.into()),
         Lang::JavaScript => parser.set_language(&tree_sitter_javascript::LANGUAGE.into()),
         Lang::Go => parser.set_language(&tree_sitter_go::LANGUAGE.into()),
-        Lang::Plain => return None,
+        Lang::SExpr | Lang::Plain => return None,
     };
     res.expect("failed to load tree-sitter grammar");
     Some(parser)
@@ -117,6 +121,9 @@ fn find_first_error(node: Node, src: &str) -> Option<(usize, usize, String)> {
 }
 
 pub fn check_syntax(lang: Lang, src: &str) -> Result<(), AkitError> {
+    if lang == Lang::SExpr {
+        return check_sexpr(src);
+    }
     let Some(tree) = parse_lang(lang, src)? else {
         return Ok(()); // Plain text has no AST syntax gate
     };
@@ -214,6 +221,7 @@ pub fn extract_items(lang: Lang, src: &str, file_label: &str) -> Vec<ItemSpan> {
         Lang::Python => extract_python(src),
         Lang::TypeScript | Lang::Tsx | Lang::JavaScript => extract_js_ts(lang, src),
         Lang::Go => extract_go(src),
+        Lang::SExpr => extract_sexpr(src),
         Lang::Plain => {
             if src.is_empty() {
                 Vec::new()
@@ -648,4 +656,276 @@ fn go_receiver_type(method_node: Node, src: &str) -> Option<String> {
         }
     }
     None
+}
+
+fn check_sexpr(src: &str) -> Result<(), AkitError> {
+    let bytes = src.as_bytes();
+    let mut i = 0usize;
+    let mut line = 1usize;
+    let mut col = 1usize;
+    let mut stack: Vec<(u8, usize, usize)> = Vec::new();
+
+    while i < bytes.len() {
+        let b = bytes[i];
+        if b == b';' {
+            while i < bytes.len() && bytes[i] != b'\n' {
+                i += 1;
+            }
+            continue;
+        }
+        if b == b'"' {
+            let (sl, sc) = (line, col);
+            i += 1;
+            col += 1;
+            let mut closed = false;
+            while i < bytes.len() {
+                let c = bytes[i];
+                if c == b'\\' && i + 1 < bytes.len() {
+                    if bytes[i + 1] == b'\n' {
+                        line += 1;
+                        col = 1;
+                    } else {
+                        col += 2;
+                    }
+                    i += 2;
+                    continue;
+                }
+                if c == b'"' {
+                    i += 1;
+                    col += 1;
+                    closed = true;
+                    break;
+                }
+                if c == b'\n' {
+                    line += 1;
+                    col = 1;
+                } else {
+                    col += 1;
+                }
+                i += 1;
+            }
+            if !closed {
+                return Err(AkitError::new(
+                    ExitCode::InvalidArgs,
+                    format!("sexpr syntax error at L{}:C{}: unterminated string", sl, sc),
+                ));
+            }
+            continue;
+        }
+        match b {
+            b'(' | b'[' | b'{' => stack.push((b, line, col)),
+            b')' | b']' | b'}' => {
+                let expected_open = match b {
+                    b')' => b'(',
+                    b']' => b'[',
+                    _ => b'{',
+                };
+                match stack.pop() {
+                    Some((open, _, _)) if open == expected_open => {}
+                    Some((open, ol, oc)) => {
+                        return Err(AkitError::new(
+                            ExitCode::InvalidArgs,
+                            format!(
+                                "sexpr syntax error at L{}:C{}: mismatched '{}' for '{}' opened at L{}:C{}",
+                                line, col, b as char, open as char, ol, oc
+                            ),
+                        ));
+                    }
+                    None => {
+                        return Err(AkitError::new(
+                            ExitCode::InvalidArgs,
+                            format!("sexpr syntax error at L{}:C{}: unexpected '{}'", line, col, b as char),
+                        ));
+                    }
+                }
+            }
+            b'\n' => {
+                line += 1;
+                col = 0;
+            }
+            _ => {}
+        }
+        i += 1;
+        col += 1;
+    }
+
+    if let Some((open, ol, oc)) = stack.last() {
+        return Err(AkitError::new(
+            ExitCode::InvalidArgs,
+            format!(
+                "sexpr syntax error at L{}:C{}: unclosed '{}'",
+                ol, oc, *open as char
+            ),
+        ));
+    }
+    Ok(())
+}
+
+fn next_sexpr_token(bytes: &[u8], mut i: usize) -> Option<(String, usize)> {
+    while i < bytes.len() {
+        let b = bytes[i];
+        if b.is_ascii_whitespace() {
+            i += 1;
+        } else if b == b';' {
+            while i < bytes.len() && bytes[i] != b'\n' {
+                i += 1;
+            }
+        } else {
+            break;
+        }
+    }
+    if i >= bytes.len() {
+        return None;
+    }
+    if bytes[i] == b'(' || bytes[i] == b')' || bytes[i] == b'[' || bytes[i] == b']' {
+        return Some(((bytes[i] as char).to_string(), i + 1));
+    }
+    if bytes[i] == b'"' {
+        let start = i;
+        i += 1;
+        while i < bytes.len() {
+            if bytes[i] == b'\\' && i + 1 < bytes.len() {
+                i += 2;
+            } else if bytes[i] == b'"' {
+                i += 1;
+                break;
+            } else {
+                i += 1;
+            }
+        }
+        return Some((
+            String::from_utf8_lossy(&bytes[start..i]).to_string(),
+            i,
+        ));
+    }
+    let start = i;
+    while i < bytes.len()
+        && !bytes[i].is_ascii_whitespace()
+        && !matches!(bytes[i], b'(' | b')' | b'[' | b']' | b'{' | b'}' | b';' | b'"')
+    {
+        i += 1;
+    }
+    Some((String::from_utf8_lossy(&bytes[start..i]).to_string(), i))
+}
+
+fn extract_sexpr(src: &str) -> Vec<ItemSpan> {
+    let bytes = src.as_bytes();
+    let mut items = Vec::new();
+    let mut imp_group: Option<(usize, usize, usize, usize)> = None;
+    let mut imp_count: usize = 0;
+
+    let mut i = 0usize;
+    let mut line = 1usize;
+
+    while i < bytes.len() {
+        let b = bytes[i];
+        if b == b';' {
+            while i < bytes.len() && bytes[i] != b'\n' {
+                i += 1;
+            }
+            continue;
+        }
+        if b == b'\n' {
+            line += 1;
+            i += 1;
+            continue;
+        }
+        if b != b'(' {
+            i += 1;
+            continue;
+        }
+
+        let start_byte = i;
+        let start_line = line;
+        let mut depth = 0usize;
+        let mut end_byte = i;
+        let mut end_line = line;
+
+        while i < bytes.len() {
+            let c = bytes[i];
+            if c == b';' {
+                while i < bytes.len() && bytes[i] != b'\n' {
+                    i += 1;
+                }
+                continue;
+            }
+            if c == b'"' {
+                i += 1;
+                while i < bytes.len() {
+                    if bytes[i] == b'\\' && i + 1 < bytes.len() {
+                        if bytes[i + 1] == b'\n' {
+                            line += 1;
+                        }
+                        i += 2;
+                    } else if bytes[i] == b'"' {
+                        i += 1;
+                        break;
+                    } else {
+                        if bytes[i] == b'\n' {
+                            line += 1;
+                        }
+                        i += 1;
+                    }
+                }
+                continue;
+            }
+            if c == b'\n' {
+                line += 1;
+            } else if c == b'(' {
+                depth += 1;
+            } else if c == b')' {
+                depth = depth.saturating_sub(1);
+                if depth == 0 {
+                    i += 1;
+                    end_byte = i;
+                    end_line = line;
+                    break;
+                }
+            }
+            i += 1;
+        }
+        if depth != 0 {
+            break;
+        }
+
+        let Some((head, pos1)) = next_sexpr_token(bytes, start_byte + 1) else {
+            continue;
+        };
+        if matches!(head.as_str(), "import" | "require" | "use" | "ns") {
+            match &mut imp_group {
+                Some((_, cur_eb, _, cur_el)) => {
+                    *cur_eb = end_byte;
+                    *cur_el = end_line;
+                }
+                None => imp_group = Some((start_byte, end_byte, start_line, end_line)),
+            }
+            continue;
+        }
+
+        flush_group(&mut items, &mut imp_group, &mut imp_count, "import", src);
+
+        let name = match next_sexpr_token(bytes, pos1) {
+            Some((t, pos2)) if t == "(" => {
+                // Scheme style: (define (foo x y) ...)
+                next_sexpr_token(bytes, pos2)
+                    .map(|(inner, _)| inner)
+                    .unwrap_or_else(|| head.clone())
+            }
+            Some((t, _)) if t != ")" => t,
+            _ => head.clone(),
+        };
+
+        let kind = match head.as_str() {
+            "fn" | "export-fn" | "defn" | "defn-" | "defun" | "define" => "fn",
+            "struct" | "defstruct" | "defrecord" | "record" => "struct",
+            "enum" | "deftype" => "enum",
+            "global" | "def" | "defvar" | "defparameter" | "defconstant" | "const" => "global",
+            "defmacro" | "macro" => "macro",
+            _ => head.as_str(),
+        };
+        push_item_span(&mut items, kind, name, start_byte, end_byte, start_line, end_line, src);
+    }
+
+    flush_group(&mut items, &mut imp_group, &mut imp_count, "import", src);
+    items
 }

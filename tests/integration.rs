@@ -348,3 +348,49 @@ fn test_ed_plain_mode_patch_lines_and_replace_text() {
 
     let _ = fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn test_ed_sexpr_tane_scheme_clojure() {
+    let dir = make_temp_dir("sexpr");
+
+    let tane = "(import \"kernel.tane\")\n(import \"font.tane\")\n\n(global hp i64 20)\n\n(fn heal ((n i64)) i64\n  (+ hp n))\n";
+    let (rc, _) = run_akit(&dir, &["write", "game.tane", "--stdin"], Some(tane));
+    assert_eq!(rc, 0);
+
+    let (rc, out) = run_akit(&dir, &["ed", "game.tane", "outline"], None);
+    assert_eq!(rc, 0, "tane outline: {}", out);
+    assert!(out.contains("\"lang\":\"sexpr\""));
+    assert!(out.contains("\"name\":\"imports\""));
+    assert!(out.contains("\"name\":\"hp\""));
+    assert!(out.contains("\"name\":\"heal\""));
+
+    // Unbalanced parens rejected (rc=2)
+    let (rc_err, err_out) = run_akit(
+        &dir,
+        &["ed", "game.tane", "patch", "heal", "+1", "--stdin"],
+        Some("  (+ hp n\n"),
+    );
+    assert_eq!(rc_err, 2, "expected sexpr syntax error: {}", err_out);
+    assert!(err_out.contains("unclosed"));
+
+    // Valid patch succeeds
+    let (rc_ok, _) = run_akit(
+        &dir,
+        &["ed", "game.tane", "patch", "heal", "+1", "--stdin"],
+        Some("  (+ hp (* n 2)))\n"),
+    );
+    assert_eq!(rc_ok, 0);
+    assert!(fs::read_to_string(dir.join("game.tane"))
+        .unwrap()
+        .contains("(* n 2)"));
+
+    // Scheme `(define (foo x) ...)`
+    let scm = "(define (square x)\n  (* x x))\n";
+    let (rc, _) = run_akit(&dir, &["write", "math.scm", "--stdin"], Some(scm));
+    assert_eq!(rc, 0);
+    let (rc, out) = run_akit(&dir, &["ed", "math.scm", "outline"], None);
+    assert_eq!(rc, 0);
+    assert!(out.contains("\"name\":\"square\""));
+
+    let _ = fs::remove_dir_all(&dir);
+}
